@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculator</title>
+<style>
+  :root { --bg:#f4f4f6; --card:#fff; --key:#eceef2; --key-h:#dfe2e8; --op:#e3e8ff; --op-t:#3b4fd8; --acc:#4f46e5; --acc-h:#4338ca; --text:#1b1d23; --muted:#7a7f8c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14151a; --card:#1d1f26; --key:#2a2d37; --key-h:#353946; --op:#2b3158; --op-t:#aab4ff; --acc:#6366f1; --acc-h:#7a7dff; --text:#f1f2f5; --muted:#8b90a0; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); padding:16px; }
+  .calc { width:100%; max-width:340px; background:var(--card); border-radius:24px; padding:18px; box-shadow:0 10px 40px rgba(0,0,0,.12); }
+  .display { text-align:right; padding:12px 8px 16px; min-height:96px; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; }
+  .expr { color:var(--muted); font-size:15px; min-height:20px; word-break:break-all; }
+  .value { font-size:44px; font-weight:600; line-height:1.15; word-break:break-all; font-variant-numeric:tabular-nums; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  button { border:0; border-radius:16px; height:60px; font-size:21px; font-family:inherit; background:var(--key); color:var(--text); cursor:pointer; transition:background .1s, transform .05s; }
+  button:hover { background:var(--key-h); }
+  button:active { transform:scale(.96); }
+  button:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  button.op { background:var(--op); color:var(--op-t); font-weight:600; }
+  button.op:hover { background:var(--key-h); }
+  button.eq { background:var(--acc); color:#fff; }
+  button.eq:hover { background:var(--acc-h); }
+  button.zero { grid-column:span 2; }
+  .hint { text-align:center; color:var(--muted); font-size:12px; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div class="display">
+    <div class="expr" id="expr"></div>
+    <div class="value" id="value">0</div>
+  </div>
+  <div class="grid" id="keys">
+    <button class="op" data-a="clear">AC</button>
+    <button class="op" data-a="sign">±</button>
+    <button class="op" data-a="percent">%</button>
+    <button class="op" data-a="op" data-v="÷">÷</button>
+    <button data-a="num" data-v="7">7</button>
+    <button data-a="num" data-v="8">8</button>
+    <button data-a="num" data-v="9">9</button>
+    <button class="op" data-a="op" data-v="×">×</button>
+    <button data-a="num" data-v="4">4</button>
+    <button data-a="num" data-v="5">5</button>
+    <button data-a="num" data-v="6">6</button>
+    <button class="op" data-a="op" data-v="−">−</button>
+    <button data-a="num" data-v="1">1</button>
+    <button data-a="num" data-v="2">2</button>
+    <button data-a="num" data-v="3">3</button>
+    <button class="op" data-a="op" data-v="+">+</button>
+    <button class="zero" data-a="num" data-v="0">0</button>
+    <button data-a="dot">.</button>
+    <button class="eq" data-a="eq">=</button>
+  </div>
+  <div class="hint">Keyboard works too: digits, + − * /, Enter, Backspace, Esc</div>
+</div>
+<script>
+(function () {
+  var cur = "0", prev = null, op = null, justEq = false, fresh = false;
+  var valueEl = document.getElementById("value"), exprEl = document.getElementById("expr");
+
+  function fmt(s) {
+    if (s === "Error") return s;
+    var neg = s[0] === "-", p = (neg ? s.slice(1) : s).split(".");
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "-" : "") + p.join(".");
+  }
+  function show() {
+    valueEl.textContent = fmt(cur);
+    var l = cur.length;
+    valueEl.style.fontSize = l > 14 ? "26px" : l > 10 ? "34px" : "44px";
+    exprEl.textContent = op !== null ? fmt(prev) + " " + op : "";
+  }
+  function compute(a, b, o) {
+    a = parseFloat(a); b = parseFloat(b);
+    var r;
+    if (o === "+") r = a + b;
+    else if (o === "−") r = a - b;
+    else if (o === "×") r = a * b;
+    else { if (b === 0) return "Error"; r = a / b; }
+    if (!isFinite(r)) return "Error";
+    return String(parseFloat(r.toPrecision(12)));
+  }
+  function num(d) {
+    if (cur === "Error") clear();
+    if (fresh || justEq) { cur = "0"; fresh = false; if (justEq) { prev = null; op = null; justEq = false; } }
+    if (cur.replace(/[-.]/g, "").length >= 15) return;
+    cur = cur === "0" ? d : cur === "-0" ? "-" + d : cur + d;
+    show();
+  }
+  function dot() {
+    if (cur === "Error") clear();
+    if (fresh || justEq) { cur = "0"; fresh = false; justEq = false; if (op === null) prev = null; }
+    if (cur.indexOf(".") < 0) cur += ".";
+    show();
+  }
+  function setOp(o) {
+    if (cur === "Error") return;
+    if (op !== null && !fresh && !justEq) { cur = compute(prev, cur, op); }
+    prev = cur; op = o; fresh = true; justEq = false;
+    show();
+  }
+  function eq() {
+    if (op === null || cur === "Error") return;
+    var a = prev, b = cur, o = op;
+    cur = compute(a, b, o);
+    exprEl.textContent = fmt(a) + " " + o + " " + fmt(b) + " =";
+    valueEl.textContent = fmt(cur);
+    valueEl.style.fontSize = cur.length > 14 ? "26px" : cur.length > 10 ? "34px" : "44px";
+    prev = null; op = null; justEq = true; fresh = false;
+  }
+  function clear() { cur = "0"; prev = null; op = null; justEq = false; fresh = false; show(); }
+  function sign() {
+    if (cur === "Error" || cur === "0") return;
+    cur = cur[0] === "-" ? cur.slice(1) : "-" + cur; show();
+  }
+  function percent() {
+    if (cur === "Error") return;
+    cur = String(parseFloat((parseFloat(cur) / 100).toPrecision(12))); show();
+  }
+  function back() {
+    if (fresh || justEq || cur === "Error") return;
+    cur = cur.length > 1 && !(cur.length === 2 && cur[0] === "-") ? cur.slice(0, -1) : "0"; show();
+  }
+
+  document.getElementById("keys").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var a = b.dataset.a, v = b.dataset.v;
+    if (a === "num") num(v); else if (a === "dot") dot(); else if (a === "op") setOp(v);
+    else if (a === "eq") eq(); else if (a === "clear") clear(); else if (a === "sign") sign(); else if (a === "percent") percent();
+  });
+  document.addEventListener("keydown", function (e) {
+    var k = e.key;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[0-9]$/.test(k)) num(k);
+    else if (k === ".") dot();
+    else if (k === "+") setOp("+");
+    else if (k === "-") setOp("−");
+    else if (k === "*" || k === "x") setOp("×");
+    else if (k === "/") { e.preventDefault(); setOp("÷"); }
+    else if (k === "Enter" || k === "=") { e.preventDefault(); eq(); }
+    else if (k === "Backspace") back();
+    else if (k === "Escape") clear();
+    else if (k === "%") percent();
+  });
+  show();
+})();
+</script>
+</body>
+</html>
